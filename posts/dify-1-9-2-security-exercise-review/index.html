@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dify 1.9.2 攻防演习复盘：从管理员账户被接管到容器后门排查 | April&#39;s Blog</title><meta name="description" content="记录个人学习、工作、生活等技术内容"><link id="theme-light-css" rel="stylesheet" href="/css/rebel.css?v=8f82bf48f9f6"><link id="theme-dark-css" rel="stylesheet" href="/css/rebel-dark.css?v=2df1a761c5e2" media="not all"><script>// Run before first paint. Only an explicit saved choice overrides the light default.
+(() => {
+  let theme = 'light';
+  try { if (localStorage.getItem('april-theme') === 'dark') theme = 'dark'; } catch {}
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+  document.getElementById('theme-light-css').media = theme === 'light' ? 'all' : 'not all';
+  document.getElementById('theme-dark-css').media = theme === 'dark' ? 'all' : 'not all';
+})();
+</script><link rel="stylesheet" href="/css/theme-switch.css?v=bfe418a4d9e9"><script defer src="/js/rebel.js?v=7918a1b001dd"></script><meta name="generator" content="Hexo 8.1.2"></head>
+<body><a class="skip" href="#main">跳转到内容</a><div class="backdrop light-only" aria-hidden="true"><span></span><span></span><span></span></div><div class="backdrop dark-only" aria-hidden="true"><span>★</span><span>✦</span></div>
+<header class="header glass"><a class="brand light-only" href="/" aria-label="April 的博客首页"><span class="brand-mark" aria-hidden="true">a<span>✳</span></span>april<span class="brand-dot">.</span><span class="brand-caption">a digital garden</span></a><a class="brand dark-only" href="/" aria-label="April 的博客首页">APRIL<span>NOTE!</span></a><nav aria-label="主导航"><a class=""  href="/">首页</a><a class=""  href="/archives/">归档</a><a class="" href="/about/">关于</a><button class="search-open" type="button" aria-label="搜索笔记"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>搜索笔记</span><kbd>Ctrl K</kbd></button><label class="theme-switch" title="切换亮色 / 暗色主题" hidden><input id="theme-toggle" type="checkbox" role="switch" aria-label="暗色主题"><span class="theme-switch-track" aria-hidden="true"><span class="theme-sun">☀</span><span class="theme-moon">☾</span><span class="theme-switch-thumb"></span></span></label></nav></header>
+<main id="main"><section class="reading-head"><a href="/archives/">↖ 全部笔记</a><div class="meta"><time datetime="2026-12-08T16:00:00.000Z">2026.12.09</time><span>April</span></div><h1>Dify 1.9.2 攻防演习复盘：从管理员账户被接管到容器后门排查</h1><a class="tag" href="/tags/Dify/"># Dify</a><a class="tag" href="/tags/%E5%AE%B9%E5%99%A8%E5%AE%89%E5%85%A8/"># 容器安全</a><a class="tag" href="/tags/%E5%BA%94%E6%80%A5%E5%93%8D%E5%BA%94/"># 应急响应</a></section><div class="reading-grid"><article class="prose"><p>12 月 7 日，管理员发现自己无法登录 Dify 平台。运维人员起初按登录故障处理，尝试清除失败计数、重置口令。第二天把访问日志、账户记录和数据库容器里的进程对上之后，才还原出另一条时间线：管理员和两名业务人员的账户早已被接管，攻击者还借助插件在数据库容器内执行了命令。</p>
+<p>这次攻防演习发生在 2026 年 12 月 4 日至 7 日，平台运行的是 Dify 1.9.2。到 12 月 9 日复检结束，防守团队已清除恶意插件，抓包也确认其回连停止。数据库容器里的异常监听和残留进程仍待处理。</p>
+<span id="more"></span>
+
+<h2 id="从一次登录失败回看四天日志"><a href="#从一次登录失败回看四天日志" class="headerlink" title="从一次登录失败回看四天日志"></a>从一次登录失败回看四天日志</h2><p>演习期间，日志记录到同一外部来源累计发起 <strong>47,019 次请求</strong>。其中 696 次登录尝试全部失败。真正解释管理员为什么登不上去的，是密码重置请求之后出现了有效会话。再按应用创建者回查，管理员和两名业务人员的身份都出现在异常应用记录里，共涉及 17 个新建应用。演习期间，这一过程没有触发实时告警。</p>
+<table>
+<thead>
+<tr>
+<th>日期</th>
+<th>防守方掌握的证据</th>
+<th>判断与处置</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>12 月 7 日</td>
+<td>管理员无法登录，数据库连接记录中出现异常外联</td>
+<td>尝试恢复账户，核查外联来源</td>
+</tr>
+<tr>
+<td>12 月 8 日</td>
+<td>访问日志、应用创建记录和容器内的输出文件能够相互印证</td>
+<td>确认账户接管和数据库容器内的命令执行，固化日志与容器证据</td>
+</tr>
+<tr>
+<td>12 月 9 日</td>
+<td>插件容器持续回连数据库容器，数据库异常进程数继续增长</td>
+<td>扩大排查范围，备份并清除恶意插件，分别验证网络连接与容器状态</td>
+</tr>
+</tbody></table>
+<h2 id="数据库容器里发生了什么"><a href="#数据库容器里发生了什么" class="headerlink" title="数据库容器里发生了什么"></a>数据库容器里发生了什么</h2><p>被接管的账户能够使用平台已有的业务插件。数据库执行账号权限过大，加上数据库与 Redis 共用默认口令，使影响从平台账户扩大到数据库容器。防守团队在容器中找到了命令执行结果、异常监听和大量残留进程。到 12 月 9 日，异常进程已从首轮排查时的约 <strong>12.9 万</strong>增长到约 <strong>15.4 万</strong>。系统多次因内存耗尽而终止数据库进程，平台访问也随之变慢。</p>
+<p>Redis 卷中还发现了试图建立持久化的文件。取证人员检查了文件内容、落盘位置和任务执行记录：这些文件仍是 Redis 数据文件格式，留在容器卷内，预期的定时任务没有执行。对宿主机 SSH 登录、授权文件和计划任务的核查未发现失陷证据。数据库侧也未发现业务数据被批量导出的证据，但已确认攻击者具备读取平台数据的能力，敏感数据接触范围仍需业务方核查。</p>
+<h2 id="为什么恶意插件删了两次还会出现"><a href="#为什么恶意插件删了两次还会出现" class="headerlink" title="为什么恶意插件删了两次还会出现"></a>为什么恶意插件删了两次还会出现</h2><p>首轮取证集中在数据库容器。12 月 9 日复检时，主机侧流量显示，连接由插件容器主动发起。团队顺着连接找到一组平台安装记录中查不到的自定义插件。检查插件源码和日志后，确认它们会反复尝试连接数据库容器。</p>
+<p>第一次删除运行时副本后，文件在数十秒内重新出现。第二次删除文件、清理残留进程并重启插件服务后，整个目录又恢复了。继续检查宿主机的挂载关系，才发现插件目录、插件包目录和运行时目录中各有一份副本，三者都在宿主机绑定挂载的存储卷内。</p>
+<p>团队先备份取证，再停掉插件服务，清除卷内三处副本，随后启动服务。复检分别回答了两个问题：</p>
+<ul>
+<li><strong>文件还会回来吗？</strong> 连续观察两分钟，三处目录均未重建。</li>
+<li><strong>插件还在回连吗？</strong> 清理前每秒都能看到多次连接尝试；清理后的 15 秒抓包窗口内，发往数据库相关端口的连接请求为零。</li>
+</ul>
+<p>这两项观察验证了插件侧的清理结果。数据库容器仍有自己的异常进程和监听，需要单独处置。</p>
+<h2 id="截至-12-月-9-日的处置清单"><a href="#截至-12-月-9-日的处置清单" class="headerlink" title="截至 12 月 9 日的处置清单"></a>截至 12 月 9 日的处置清单</h2><table>
+<thead>
+<tr>
+<th>状态</th>
+<th>事项</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>已完成</td>
+<td>固化原始日志与容器证据，备份恶意插件并核对校验值，清除三处插件副本，验证回连停止</td>
+</tr>
+<tr>
+<td>待完成</td>
+<td>封禁攻击源，清理异常账户和应用，轮换数据库、Redis、外部数据库及被接管账户的口令</td>
+</tr>
+<tr>
+<td>待完成</td>
+<td>重建数据库容器，复核异常进程、监听和服务可用性</td>
+</tr>
+<tr>
+<td>后续整改</td>
+<td>加强密码重置令牌校验与限流，收紧插件及数据库执行账号权限，将插件存储卷纳入完整性监控</td>
+</tr>
+</tbody></table>
+<p>这次排查最值得保留的两条经验，都与核对证据有关。看到大量登录失败时，要把同一来源的密码重置、会话和应用创建记录放在一起看。清除容器里的异常文件后，也要回到宿主机核对挂载卷，再用进程和网络记录验证结果。只查数据库容器，会漏掉主动发起连接的另一端。</p>
+<nav class="post-neighbors" aria-label="相邻文章"><a href="/posts/qwen3-tts-realtime-streaming-optimization/">下一篇：Qwen3-TTS 本地 GPU 实践：从实时播放卡顿到 CUDA Graph 加速</a></nav></article><aside class="reading-toc panel"><h2 class="panel-title">阅读目录</h2><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BB%8E%E4%B8%80%E6%AC%A1%E7%99%BB%E5%BD%95%E5%A4%B1%E8%B4%A5%E5%9B%9E%E7%9C%8B%E5%9B%9B%E5%A4%A9%E6%97%A5%E5%BF%97"><span class="toc-number">1.</span> <span class="toc-text">从一次登录失败回看四天日志</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E6%95%B0%E6%8D%AE%E5%BA%93%E5%AE%B9%E5%99%A8%E9%87%8C%E5%8F%91%E7%94%9F%E4%BA%86%E4%BB%80%E4%B9%88"><span class="toc-number">2.</span> <span class="toc-text">数据库容器里发生了什么</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E6%81%B6%E6%84%8F%E6%8F%92%E4%BB%B6%E5%88%A0%E4%BA%86%E4%B8%A4%E6%AC%A1%E8%BF%98%E4%BC%9A%E5%87%BA%E7%8E%B0"><span class="toc-number">3.</span> <span class="toc-text">为什么恶意插件删了两次还会出现</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E6%88%AA%E8%87%B3-12-%E6%9C%88-9-%E6%97%A5%E7%9A%84%E5%A4%84%E7%BD%AE%E6%B8%85%E5%8D%95"><span class="toc-number">4.</span> <span class="toc-text">截至 12 月 9 日的处置清单</span></a></li></ol><a class="back-link" href="/">↖ 返回首页</a></aside></div>
+</main>
+<footer><a class="brand light-only" href="/">april<span class="brand-dot">.</span></a><a class="brand dark-only" href="/">APRIL<span>NOTE!</span></a><p>© 2026 April · 用文字存档每一次探索</p><nav class="social-links footer-links" aria-label="April 的其他平台"><a href="https://github.com/dong6255" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span><span class="sr-only">（在新标签页打开）</span></a><a href="https://www.cnblogs.com/april-code" target="_blank" rel="noopener noreferrer">博客园 <span aria-hidden="true">↗</span><span class="sr-only">（在新标签页打开）</span></a><a href="https://blog.csdn.net/chunhev5" target="_blank" rel="noopener noreferrer">CSDN <span aria-hidden="true">↗</span><span class="sr-only">（在新标签页打开）</span></a></nav>
+<small><span class="status-dot" aria-hidden="true"></span> 用 Hexo 构建，用好奇心驱动。<code>made for the open web.</code></small></footer>
+<dialog id="search-dialog"><form method="dialog"><h2>查找笔记</h2><button class="close" aria-label="关闭搜索">×</button></form><label for="search-input">输入标题或内容关键词</label><input id="search-input" type="search" placeholder="今天想探索什么？" autocomplete="off" data-source="/search.json"><p id="search-status" role="status"></p><div id="search-results"></div></dialog><button class="top-button" type="button" aria-label="返回顶部" hidden>↑</button>
+</body></html>
