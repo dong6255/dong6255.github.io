@@ -18,8 +18,9 @@
     target.searchParams.set('swarm', 'replay');
     location.assign(target.href);
   };
-  // The interactive model garden is ready on arrival. Keep explicit welcome replays.
-  if (!replay && document.documentElement.dataset.theme === 'light' && document.querySelector('.model-garden')) return;
+  const landing = document.querySelector('.model-garden');
+  const blogHero = document.querySelector('.hero.dark-only');
+  if (!landing || !blogHero) return;
   if (replay) {
     current.searchParams.delete('swarm');
     current.hash = '';
@@ -44,12 +45,10 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const cores = navigator.hardwareConcurrency || 0;
   const memory = navigator.deviceMemory || 0;
-  // Scroll restoration/layout settling can leave a few pixels of offset at the top.
-  const atTop = () => window.scrollY <= 48;
   const restored = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
   if (reduced.matches || navigator.connection?.saveData ||
       (cores > 0 && cores <= 2) || (memory > 0 && memory <= 2) ||
-      (!replay && (location.hash || !atTop() || restored))) return;
+      (!replay && (location.hash || restored))) return;
 
   // A reload normally restores the previous scroll position. A requested replay
   // starts at the top even if it was invoked from #notes or a scrolled homepage.
@@ -64,6 +63,9 @@
   let ended = false;
   let frameId = 0;
   let loadTimer = 0;
+  let settleTimer = 0;
+  let loading = false;
+  let playing = false;
   const later = (callback, delay) => {
     const id = setTimeout(() => { timers.delete(id); callback(); }, delay);
     timers.add(id);
@@ -73,6 +75,7 @@
     if (ended) return;
     ended = true;
     abort.abort();
+    clearTimeout(settleTimer);
     timers.forEach(clearTimeout);
     timers.clear();
     cancelAnimationFrame(frameId);
@@ -85,26 +88,26 @@
     target.addEventListener(event, callback, { ...options, signal: abort.signal });
   };
 
-  // Any deliberate navigation or interaction takes priority over the welcome.
+  // Scrolling through the cover arms playback. Once playing, input dismisses it.
   for (const event of ['pointerdown', 'wheel', 'touchstart', 'keydown']) {
-    on(window, event, () => finish(), { capture: true, passive: true });
+    on(window, event, () => { if (playing) finish(); }, { capture: true, passive: true });
   }
-  on(window, 'scroll', () => {
-    if (playing && !atTop()) finish();
-  }, { passive: true });
-  on(window, 'resize', () => { if (playing) finish(); });
-  on(window, 'hashchange', () => finish());
+  const update = () => { if (playing) finish(); else schedule(); };
+  on(window, 'scroll', update, { passive: true });
+  on(window, 'resize', update);
+  on(window, 'hashchange', update);
   on(window, 'pagehide', () => finish());
   on(window, 'storage', event => {
     if (event.key === playedKey && event.newValue !== null) finish();
   });
-  const initialTheme = document.documentElement.dataset.theme;
+  let lastTheme = document.documentElement.dataset.theme;
   on(document, 'april-theme-change', () => {
-    if (document.documentElement.dataset.theme !== initialTheme) finish();
+    const theme = document.documentElement.dataset.theme;
+    if (theme !== lastTheme) update();
+    lastTheme = theme;
   });
   on(reduced, 'change', () => { if (reduced.matches) finish(); });
 
-  let playing = false;
   on(document, 'visibilitychange', () => {
     if (playing && document.hidden) finish();
     else if (!document.hidden) schedule();
@@ -115,7 +118,7 @@
   const options = {
     autoStart: false,
     viewportOnly: true,
-    ignoreSelector: '.backdrop',
+    ignoreSelector: '.backdrop, .model-garden',
     backgroundSelector: '.backdrop',
     sound: false,
     speed: 1,
@@ -157,9 +160,16 @@
     frameId = requestAnimationFrame(sample);
   };
 
-  const launch = () => {
-    if (ended || document.hidden || location.hash || (!replay && !atTop())) { finish(); return; }
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  function inBlogEntrance() {
+    if (document.hidden || (location.hash && location.hash !== '#main')) return false;
+    const dark = document.documentElement.dataset.theme === 'dark';
+    if (!dark && !replay) return false;
+    const hero = dark ? blogHero : document.querySelector('.hero.light-only');
+    return landing.getBoundingClientRect().bottom <= 1 && hero.getBoundingClientRect().bottom > 0;
+  }
+
+  function loadEngine() {
+    loading = true;
     window.__swarmRebuildOptions = options;
     const engine = document.createElement('script');
     engine.src = loader.dataset.engine;
@@ -170,30 +180,31 @@
     engine.onload = () => {
       clearTimeout(loadTimer);
       timers.delete(loadTimer);
-      if (ended) return;
+      loading = false;
       if (!window.__swarmRebuild) { finish(); return; }
-      try {
-        // Another tab may have played while this tab was downloading the engine.
-        if (!replay && coolingDown()) { finish(); return; }
-        window.__swarmRebuild.start();
-        if (!window.__swarmRebuild.app?.view?.host?.isConnected) { finish(); return; }
-        localStorage.setItem(playedKey, String(Date.now()));
-        playing = true;
-        const configured = Number(loader.dataset.duration) || 9000;
-        later(() => finish(true), Math.max(2000, Math.min(15000, configured)));
-        watchFrames();
-      } catch { finish(); }
+      schedule();
     };
     document.head.appendChild(engine);
-  };
-
-  let scheduled = false;
-  function schedule() {
-    if (scheduled || ended || document.hidden) return;
-    scheduled = true;
-    // Let the existing hero entrance and theme styles settle before snapshotting.
-    later(launch, Math.max(0, 750 - performance.now()));
   }
-  if (document.readyState === 'complete') schedule();
-  else on(window, 'load', schedule, { once: true });
+
+  function launch() {
+    if (ended || playing || loading || !inBlogEntrance()) return;
+    try {
+      if (!replay && coolingDown()) { finish(); return; }
+      if (!window.__swarmRebuild) { loadEngine(); return; }
+      window.__swarmRebuild.start();
+      if (!window.__swarmRebuild.app?.view?.host?.isConnected) { finish(); return; }
+      localStorage.setItem(playedKey, String(Date.now()));
+      playing = true;
+      const configured = Number(loader.dataset.duration) || 9000;
+      later(() => finish(true), Math.max(2000, Math.min(15000, configured)));
+      watchFrames();
+    } catch { finish(); }
+  }
+
+  function schedule() {
+    clearTimeout(settleTimer);
+    if (ended || playing || loading || document.hidden) return;
+    settleTimer = setTimeout(launch, 200);
+  }
 })();

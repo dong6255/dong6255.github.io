@@ -3,20 +3,17 @@
   const landing = document.querySelector('.model-garden');
   const applyTheme = theme => {
     const dark = theme === 'dark';
-    const changingLanding = landing && document.documentElement.dataset.theme !== theme;
-    const blogOffset = changingLanding ? window.scrollY - landing.offsetHeight : 0;
+    const scrollTop = window.scrollY;
+    const atEntrance = landing && document.documentElement.dataset.theme !== theme &&
+      scrollTop <= landing.offsetHeight + innerHeight / 2;
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     document.getElementById('theme-light-css').media = dark ? 'not all' : 'all';
     document.getElementById('theme-dark-css').media = dark ? 'all' : 'not all';
     themeToggle.checked = dark;
     themeToggle.setAttribute('aria-checked', String(dark));
+    if (atEntrance) window.scrollTo({ top: scrollTop, behavior: 'instant' });
     document.dispatchEvent(new Event('april-theme-change'));
-    if (changingLanding) {
-      // Keep the blog in view when the full-screen introduction enters or leaves the flow.
-      const top = !dark && blogOffset > 0 ? landing.offsetHeight + blogOffset : Math.max(0, blogOffset);
-      window.scrollTo({ top, behavior: 'instant' });
-    }
   };
   applyTheme(document.documentElement.dataset.theme);
   themeToggle.closest('.theme-switch').hidden = false;
