@@ -8,8 +8,11 @@
   document.getElementById('theme-light-css').media = theme === 'light' ? 'all' : 'not all';
   document.getElementById('theme-dark-css').media = theme === 'dark' ? 'all' : 'not all';
 })();
-</script><link rel="stylesheet" href="/css/theme-switch.css?v=bfe418a4d9e9"><script defer src="/js/rebel.js?v=7918a1b001dd"></script><meta name="generator" content="Hexo 8.1.2"></head>
-<body><a class="skip" href="#main">跳转到内容</a><div class="backdrop light-only" aria-hidden="true"><span></span><span></span><span></span></div><div class="backdrop dark-only" aria-hidden="true"><span>★</span><span>✦</span></div>
+</script><link rel="stylesheet" href="/css/theme-switch.css?v=bfe418a4d9e9"><script defer src="/js/rebel.js?v=98e9da35759f"></script>
+
+
+<meta name="generator" content="Hexo 8.1.2"></head><body><a class="skip" href="#main">跳转到内容</a><div class="backdrop light-only" aria-hidden="true"><span></span><span></span><span></span></div><div class="backdrop dark-only" aria-hidden="true"><span>★</span><span>✦</span></div>
+
 <header class="header glass"><a class="brand light-only" href="/" aria-label="April 的博客首页"><span class="brand-mark" aria-hidden="true">a<span>✳</span></span>april<span class="brand-dot">.</span><span class="brand-caption">a digital garden</span></a><a class="brand dark-only" href="/" aria-label="April 的博客首页">APRIL<span>NOTE!</span></a><nav aria-label="主导航"><a class=""  href="/">首页</a><a class=""  href="/archives/">归档</a><a class="" href="/about/">关于</a><button class="search-open" type="button" aria-label="搜索笔记"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>搜索笔记</span><kbd>Ctrl K</kbd></button><label class="theme-switch" title="切换亮色 / 暗色主题" hidden><input id="theme-toggle" type="checkbox" role="switch" aria-label="暗色主题"><span class="theme-switch-track" aria-hidden="true"><span class="theme-sun">☀</span><span class="theme-moon">☾</span><span class="theme-switch-thumb"></span></span></label></nav></header>
 <main id="main"><section class="reading-head"><a href="/archives/">↖ 全部笔记</a><div class="meta"><time datetime="2025-04-16T09:06:00.000Z">2025.04.16</time><span>April</span></div><h1>使用PyMuPDF对pdf文件插入文字时 遇到配置本地的字体文件却仍然使用默认Helvetica字体问题</h1><a class="tag" href="/tags/PDF/"># PDF</a></section><div class="reading-grid"><article class="prose"><h2 id="背景"><a href="#背景" class="headerlink" title="背景"></a>背景</h2><p>昨天收到的新需求，一份文件从其他部门发起，进行一些文字填写后盖章，再到我们部门，我们接收到的是pdf文件，所以需要在pdf文件中进行修改，插入当日日期等文字。但有要求字体必须和原文档字体相同。</p>
 <h2 id="问题代码"><a href="#问题代码" class="headerlink" title="问题代码"></a>问题代码</h2><p>开始时通过fontfile传本地文件夹中的指定字体包，但是无论怎么修改最终在pdf中插入的文字格式都是PyMuPDF的默认Helvetica字体。</p>

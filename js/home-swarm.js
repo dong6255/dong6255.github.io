@@ -18,6 +18,8 @@
     target.searchParams.set('swarm', 'replay');
     location.assign(target.href);
   };
+  // The interactive model garden is ready on arrival. Keep explicit welcome replays.
+  if (!replay && document.documentElement.dataset.theme === 'light' && document.querySelector('.model-garden')) return;
   if (replay) {
     current.searchParams.delete('swarm');
     current.hash = '';
